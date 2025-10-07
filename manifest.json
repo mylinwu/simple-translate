@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "AI即时翻译插件",
+  "version": "1.0.0",
+  "description": "选中英文单词后自动调用AI API进行翻译，并在原位插入翻译结果",
+  
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  
+  "background": {
+    "service_worker": "background.js"
+  },
+  
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ],
+  
+  "action": {
+    "default_popup": "options.html",
+    "default_title": "AI翻译设置"
+  },
+  
+  "options_page": "options.html",
+  
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

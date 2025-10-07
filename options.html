@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI翻译插件设置</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background-color: #f5f5f5;
+      color: #333;
+      line-height: 1.6;
+    }
+    
+    .container {
+      width: 500px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    
+    .header {
+      text-align: center;
+      margin-bottom: 30px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid #e0e0e0;
+    }
+    
+    .header h1 {
+      color: #1976d2;
+      font-size: 24px;
+      margin-bottom: 8px;
+    }
+    
+    .header p {
+      color: #666;
+      font-size: 14px;
+    }
+    
+    .form-group {
+      background: white;
+      padding: 20px;
+      margin-bottom: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .form-group h3 {
+      color: #424242;
+      font-size: 16px;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+    }
+    
+    .form-group h3::before {
+      content: '';
+      width: 4px;
+      height: 16px;
+      background-color: #1976d2;
+      margin-right: 8px;
+      border-radius: 2px;
+    }
+    
+    .checkbox-wrapper {
+      display: flex;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+    
+    .checkbox-wrapper input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-right: 10px;
+      cursor: pointer;
+    }
+    
+    .checkbox-wrapper label {
+      cursor: pointer;
+      font-size: 14px;
+      color: #555;
+    }
+    
+    .input-wrapper {
+      margin-bottom: 15px;
+    }
+    
+    .input-wrapper label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 14px;
+      color: #555;
+      font-weight: 500;
+    }
+    
+    .input-wrapper input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+      transition: border-color 0.3s ease;
+    }
+    
+    .input-wrapper input:focus {
+      outline: none;
+      border-color: #1976d2;
+      box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
+    }
+    
+    .input-wrapper input[type="password"] {
+      font-family: monospace;
+    }
+    
+    .help-text {
+      font-size: 12px;
+      color: #888;
+      margin-top: 5px;
+      line-height: 1.4;
+    }
+    
+    .button-group {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 30px;
+    }
+    
+    .btn {
+      padding: 10px 24px;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      font-weight: 500;
+    }
+    
+    .btn-primary {
+      background-color: #1976d2;
+      color: white;
+    }
+    
+    .btn-primary:hover {
+      background-color: #1565c0;
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px rgba(25, 118, 210, 0.3);
+    }
+    
+    .btn-secondary {
+      background-color: #f5f5f5;
+      color: #666;
+      border: 1px solid #ddd;
+    }
+    
+    .btn-secondary:hover {
+      background-color: #eeeeee;
+    }
+    
+    .status-message {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      padding: 12px 20px;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 500;
+      z-index: 1000;
+      transform: translateX(400px);
+      transition: transform 0.3s ease;
+    }
+    
+    .status-message.show {
+      transform: translateX(0);
+    }
+    
+    .status-message.success {
+      background-color: #4caf50;
+      color: white;
+    }
+    
+    .status-message.error {
+      background-color: #f44336;
+      color: white;
+    }
+    
+    .feature-description {
+      background-color: #e3f2fd;
+      border-left: 4px solid #1976d2;
+      padding: 12px 16px;
+      margin-top: 15px;
+      border-radius: 0 4px 4px 0;
+    }
+    
+    .feature-description p {
+      font-size: 13px;
+      color: #1565c0;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🤖 AI翻译插件设置</h1>
+      <p>配置您的AI翻译服务参数</p>
+    </div>
+    
+    <form id="optionsForm">
+      <div class="form-group">
+        <h3>功能设置</h3>
+        <div class="checkbox-wrapper">
+          <input type="checkbox" id="isEnabled" checked>
+          <label for="isEnabled">启用AI翻译功能</label>
+        </div>
+        <div class="feature-description">
+          <p>开启后，选中英文单词将自动显示中文翻译</p>
+        </div>
+      </div>
+      
+      <div class="form-group">
+        <h3>AI服务配置</h3>
+        <div class="input-wrapper">
+          <label for="aiBaseUrl">AI Base URL</label>
+          <input type="text" id="aiBaseUrl" placeholder="https://api.openai.com/v1/chat/completions">
+          <div class="help-text">输入您的AI API基础URL地址</div>
+        </div>
+        
+        <div class="input-wrapper">
+          <label for="apiKey">API Key</label>
+          <input type="password" id="apiKey" placeholder="输入您的API密钥">
+          <div class="help-text">您的AI服务API密钥将被安全存储</div>
+        </div>
+        
+        <div class="input-wrapper">
+          <label for="aiModel">AI模型</label>
+          <input type="text" id="aiModel" placeholder="x-ai/grok-4-fast">
+          <div class="help-text">使用的AI模型名称（如：gpt-3.5-turbo、gpt-4等）</div>
+        </div>
+        
+        <div class="button-group" style="margin-top: 20px; justify-content: flex-start;">
+          <button type="button" class="btn btn-secondary" id="testConnectionBtn">测试连接</button>
+        </div>
+      </div>
+      
+      <div class="button-group">
+        <button type="button" class="btn btn-secondary" id="resetBtn">重置</button>
+        <button type="submit" class="btn btn-primary" id="saveBtn">保存设置</button>
+      </div>
+    </form>
+  </div>
+  
+  <div id="statusMessage" class="status-message"></div>
+  
+  <script src="options.js"></script>
+</body>
+</html>
