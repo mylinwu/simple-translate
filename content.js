@@ -34,8 +34,10 @@ function isValidEnglishText(text) {
   return englishChars.length > 0 && (englishChars.length / trimmedText.length) > 0.5;
 }
 
-// 获取选中的文本
-function getSelectedText() {
+// 获取选中的文本及其上下文
+// 新功能：此函数现在不仅返回选中的文本，还返回其所在的上下文
+// 上下文是通过获取选中文本所在父级标签的innerText来实现的
+function getSelectedTextWithContext() {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) {
     return null;
@@ -45,8 +47,45 @@ function getSelectedText() {
   if (!isValidEnglishText(selectedText)) {
     return null;
   }
-  console.log(selectedText)
-  return selectedText;
+  
+  // 获取选中文本的上下文（父级标签的innerText）
+  // 新功能：通过DOM操作获取选中文本所在的父级元素，然后提取其文本内容作为上下文
+  let contextText = '';
+  try {
+    const range = selection.getRangeAt(0);
+    const parentNode = range.commonAncestorContainer.parentNode;
+    
+    // 如果父节点是文本节点，则获取其父元素
+    const parentElement = parentNode.nodeType === Node.TEXT_NODE ? parentNode.parentElement : parentNode;
+    
+    if (parentElement) {
+      contextText = parentElement.innerText || parentElement.textContent || '';
+      
+      // 限制上下文长度，避免过长
+      // 上下文过长可能会影响API调用效率和成本，所以限制在500字符以内
+      if (contextText.length > 500) {
+        contextText = contextText.substring(0, 500) + '...';
+      }
+    }
+  } catch (error) {
+    console.error('获取上下文时出错:', error);
+    contextText = '';
+  }
+  
+  console.log('选中的文本:', selectedText);
+  console.log('上下文:', contextText);
+  
+  return {
+    text: selectedText,
+    context: contextText
+  };
+}
+
+// 保持向后兼容的getSelectedText函数
+// 此函数确保与现有代码的兼容性，只返回选中的文本而不包含上下文
+function getSelectedText() {
+  const result = getSelectedTextWithContext();
+  return result ? result.text : null;
 }
 
 // 检查是否已存在翻译结果
@@ -124,6 +163,7 @@ function removeTranslation(element) {
 }
 
 // 处理选择变化事件
+// 新功能：此函数现在会获取选中文本的上下文，并将其传递给翻译请求
 async function handleSelectionChange() {
   // 检查功能是否启用
   if (!config.isEnabled) {
@@ -134,11 +174,13 @@ async function handleSelectionChange() {
   setTimeout(async () => {
     try {
       const selection = window.getSelection();
-      const selectedText = getSelectedText();
+      const selectedData = getSelectedTextWithContext();
       
-      if (!selectedText) {
+      if (!selectedData) {
         return;
       }
+      
+      const { text: selectedText, context } = selectedData;
       
       // 检查是否已存在翻译
       if (hasExistingTranslation(selection)) {
@@ -147,11 +189,14 @@ async function handleSelectionChange() {
       }
       
       console.log('选中的英文单词:', selectedText);
+      console.log('上下文:', context);
       
       // 调用后台脚本进行翻译
+      // 新功能：现在传递context参数，包含选中文本的上下文信息
       const response = await chrome.runtime.sendMessage({
         action: 'translate',
-        text: selectedText
+        text: selectedText,
+        context: context
       });
       
       if (response && response.success) {

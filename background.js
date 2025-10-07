@@ -1,10 +1,13 @@
 // 后台服务工作者 - 处理AI API调用和配置管理
 
 // 监听来自内容脚本的消息
+// 新功能：现在消息监听器可以处理包含上下文信息的翻译请求
+// 当用户选择文本时，content.js会发送包含text和context的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'translate') {
     // 异步处理翻译请求
-    handleTranslation(request.text)
+    // 新功能：现在handleTranslation函数接收两个参数：text（选中的文本）和context（上下文）
+    handleTranslation(request.text, request.context)
       .then(translation => {
         sendResponse({ success: true, translation: translation });
       })
@@ -18,7 +21,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 // 处理翻译逻辑
-async function handleTranslation(text) {
+// 新功能：现在函数接收context参数，用于提供翻译上下文
+async function handleTranslation(text, context = '') {
   try {
     // 获取用户配置
     const config = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel']);
@@ -43,13 +47,28 @@ async function handleTranslation(text) {
     // 使用配置的模型或默认值
     const model = config.aiModel || 'x-ai/grok-4-fast';
     
+    // 构建提示词
+    // 新功能：根据是否有上下文信息，使用不同的提示词格式
+    // 如果有上下文，使用新的格式："请翻译单词 ${text} 在句子 "${context}" 中的中文意思，仅返回"单词"的翻译结果，不要有任何其他内容"
+    // 如果没有上下文，使用原来的格式
+    let prompt;
+    if (context && context.trim()) {
+      // 如果有上下文，使用新的提示词格式
+      // 这种格式有助于AI理解单词在特定上下文中的含义，提高翻译准确性
+      prompt = `请翻译单词 ${text} 在句子 "${context}" 中的中文意思，仅返回"${text}"的翻译结果，不要有任何其他内容！！！`;
+    } else {
+      // 如果没有上下文，使用原来的提示词格式
+      prompt = `请将以下英文单词或短语翻译成中文，仅返回翻译结果，不要有任何其他内容：${text}`;
+    }
+    console.log(prompt);
+    
     // 构建API请求
     const requestBody = {
       model: model,
       messages: [
         {
           role: 'user',
-          content: `请将以下英文单词或短语翻译成中文，仅返回翻译结果，不要有任何其他内容：${text}`
+          content: prompt
         }
       ],
       max_tokens: 100,
