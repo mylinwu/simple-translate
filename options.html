@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,46 +11,46 @@
       padding: 0;
       box-sizing: border-box;
     }
-    
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
       background-color: #f5f5f5;
       color: #333;
       line-height: 1.6;
     }
-    
+
     .container {
       width: 500px;
       margin: 0 auto;
       padding: 20px;
     }
-    
+
     .header {
       text-align: center;
       margin-bottom: 30px;
       padding-bottom: 20px;
       border-bottom: 2px solid #e0e0e0;
     }
-    
+
     .header h1 {
       color: #1976d2;
       font-size: 24px;
       margin-bottom: 8px;
     }
-    
+
     .header p {
       color: #666;
       font-size: 14px;
     }
-    
+
     .form-group {
       background: white;
       padding: 20px;
       margin-bottom: 20px;
       border-radius: 8px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
     }
-    
+
     .form-group h3 {
       color: #424242;
       font-size: 16px;
@@ -57,7 +58,7 @@
       display: flex;
       align-items: center;
     }
-    
+
     .form-group h3::before {
       content: '';
       width: 4px;
@@ -66,30 +67,30 @@
       margin-right: 8px;
       border-radius: 2px;
     }
-    
+
     .checkbox-wrapper {
       display: flex;
       align-items: center;
       margin-bottom: 15px;
     }
-    
+
     .checkbox-wrapper input[type="checkbox"] {
       width: 18px;
       height: 18px;
       margin-right: 10px;
       cursor: pointer;
     }
-    
+
     .checkbox-wrapper label {
       cursor: pointer;
       font-size: 14px;
       color: #555;
     }
-    
+
     .input-wrapper {
       margin-bottom: 15px;
     }
-    
+
     .input-wrapper label {
       display: block;
       margin-bottom: 5px;
@@ -97,7 +98,7 @@
       color: #555;
       font-weight: 500;
     }
-    
+
     .input-wrapper input {
       width: 100%;
       padding: 10px 12px;
@@ -106,31 +107,31 @@
       font-size: 14px;
       transition: border-color 0.3s ease;
     }
-    
+
     .input-wrapper input:focus {
       outline: none;
       border-color: #1976d2;
       box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
     }
-    
+
     .input-wrapper input[type="password"] {
       font-family: monospace;
     }
-    
+
     .help-text {
       font-size: 12px;
       color: #888;
       margin-top: 5px;
       line-height: 1.4;
     }
-    
+
     .button-group {
       display: flex;
       gap: 10px;
       justify-content: center;
       margin-top: 30px;
     }
-    
+
     .btn {
       padding: 10px 24px;
       border: none;
@@ -140,28 +141,28 @@
       transition: all 0.3s ease;
       font-weight: 500;
     }
-    
+
     .btn-primary {
       background-color: #1976d2;
       color: white;
     }
-    
+
     .btn-primary:hover {
       background-color: #1565c0;
       transform: translateY(-1px);
       box-shadow: 0 2px 8px rgba(25, 118, 210, 0.3);
     }
-    
+
     .btn-secondary {
       background-color: #f5f5f5;
       color: #666;
       border: 1px solid #ddd;
     }
-    
+
     .btn-secondary:hover {
       background-color: #eeeeee;
     }
-    
+
     .status-message {
       position: fixed;
       top: 20px;
@@ -174,21 +175,21 @@
       transform: translateX(400px);
       transition: transform 0.3s ease;
     }
-    
+
     .status-message.show {
       transform: translateX(0);
     }
-    
+
     .status-message.success {
       background-color: #4caf50;
       color: white;
     }
-    
+
     .status-message.error {
       background-color: #f44336;
       color: white;
     }
-    
+
     .feature-description {
       background-color: #e3f2fd;
       border-left: 4px solid #1976d2;
@@ -196,67 +197,307 @@
       margin-top: 15px;
       border-radius: 0 4px 4px 0;
     }
-    
+
     .feature-description p {
       font-size: 13px;
       color: #1565c0;
       margin: 0;
     }
+
+    /* 功能开关按钮样式 */
+    .toggle-button {
+      width: 100%;
+      padding: 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+
+    .toggle-button.enabled {
+      background-color: #4caf50;
+      color: white;
+    }
+
+    .toggle-button.enabled:hover {
+      background-color: #45a049;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(76, 175, 80, 0.3);
+    }
+
+    .toggle-button.disabled {
+      background-color: #f44336;
+      color: white;
+    }
+
+    .toggle-button.disabled:hover {
+      background-color: #da190b;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(244, 67, 54, 0.3);
+    }
+
+    .toggle-button .status-icon {
+      font-size: 20px;
+    }
+
+    /* 手风琴样式 */
+    .accordion-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .accordion-header h3 {
+      margin: 0;
+    }
+
+    .accordion-icon {
+      font-size: 18px;
+      transition: transform 0.3s ease;
+      color: #1976d2;
+      font-weight: bold;
+    }
+
+    .accordion-icon.expanded {
+      transform: rotate(180deg);
+    }
+
+    .accordion-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+
+    .accordion-content.expanded {
+      max-height: 1000px;
+    }
+
+    /* 生词本相关样式 */
+    .select-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+      background-color: white;
+      transition: border-color 0.3s ease;
+    }
+
+    .select-input:focus {
+      outline: none;
+      border-color: #1976d2;
+      box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
+    }
+
+    .vocabulary-table-container {
+      max-height: 300px;
+      overflow-y: auto;
+      border: 1px solid #e0e0e0;
+      border-radius: 4px;
+    }
+
+    .vocabulary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    .vocabulary-table th {
+      background-color: #f5f5f5;
+      padding: 12px;
+      text-align: left;
+      font-weight: 600;
+      color: #424242;
+      border-bottom: 2px solid #e0e0e0;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .vocabulary-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #f0f0f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 150px;
+    }
+
+    .vocabulary-table td.word {
+      font-weight: 500;
+      color: #1976d2;
+    }
+
+    .vocabulary-table td.translation {
+      color: #555;
+    }
+
+    .vocabulary-table td.date {
+      color: #888;
+      font-size: 12px;
+    }
+
+    .vocabulary-table tr:hover {
+      background-color: #f9f9f9;
+    }
+
+    .vocabulary-table .delete-btn {
+      background-color: #f44336;
+      color: white;
+      border: none;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+    }
+
+    .vocabulary-table .delete-btn:hover {
+      background-color: #d32f2f;
+    }
+
+    .vocabulary-empty {
+      text-align: center;
+      color: #888;
+      padding: 20px;
+      font-style: italic;
+    }
   </style>
 </head>
+
 <body>
   <div class="container">
-    <div class="header">
-      <h1>🤖 AI翻译插件设置</h1>
-      <p>配置您的AI翻译服务参数</p>
+    <div class="header" style="display: none;">
+      <h1>AI翻译插件设置</h1>
     </div>
-    
+
     <form id="optionsForm">
+      <div class="form-group-status" style="margin-bottom: 20px;">
+        <button type="button" id="toggleButton" class="toggle-button enabled">
+          <span class="status-icon">✓</span>
+          <span class="status-text">AI翻译已启用</span>
+        </button>
+        <input type="checkbox" id="isEnabled" checked style="display: none;">
+      </div>
+
       <div class="form-group">
-        <h3>功能设置</h3>
-        <div class="checkbox-wrapper">
-          <input type="checkbox" id="isEnabled" checked>
-          <label for="isEnabled">启用AI翻译功能</label>
+        <div class="accordion-header" id="aiConfigHeader">
+          <h3>AI服务配置</h3>
+          <span class="accordion-icon">▼</span>
         </div>
-        <div class="feature-description">
-          <p>开启后，选中英文单词将自动显示中文翻译</p>
+        <div class="accordion-content" id="aiConfigContent">
+          <div class="input-wrapper">
+            <label for="aiBaseUrl">AI Base URL</label>
+            <input type="text" id="aiBaseUrl" placeholder="https://api.openai.com/v1/chat/completions">
+            <div class="help-text">输入您的AI API基础URL地址</div>
+          </div>
+
+          <div class="input-wrapper">
+            <label for="apiKey">API Key</label>
+            <input type="password" id="apiKey" placeholder="输入您的API密钥">
+            <div class="help-text">您的AI服务API密钥将被安全存储</div>
+          </div>
+
+          <div class="input-wrapper">
+            <label for="aiModel">AI模型</label>
+            <input type="text" id="aiModel" placeholder="x-ai/grok-4-fast">
+            <div class="help-text">使用的AI模型名称（如：gpt-3.5-turbo、gpt-4等）</div>
+          </div>
+
+          <div class="button-group" style="margin-top: 20px; justify-content: flex-start;">
+            <button type="button" class="btn btn-secondary" id="testConnectionBtn">测试连接</button>
+          </div>
         </div>
       </div>
-      
+
+      <div class="form-group" style="display: none;">
+        <div class="accordion-header" id="vocabSettingsHeader">
+          <h3>生词本设置</h3>
+          <span class="accordion-icon">▼</span>
+        </div>
+        <div class="accordion-content" id="vocabSettingsContent">
+          <div class="checkbox-wrapper">
+            <input type="checkbox" id="autoAddToVocabulary" checked>
+            <label for="autoAddToVocabulary">自动添加生词</label>
+          </div>
+          <div class="input-wrapper">
+            <label for="maxVocabularySize">最大生词数量</label>
+            <input type="number" id="maxVocabularySize" placeholder="100" min="10" max="1000">
+            <div class="help-text">设置生词本中保存的最大单词数量</div>
+          </div>
+          <div class="input-wrapper">
+            <label for="vocabularySortOrder">排序方式</label>
+            <select id="vocabularySortOrder" class="select-input">
+              <option value="recent">最近添加优先</option>
+              <option value="alphabetical">字母顺序</option>
+              <option value="frequency">使用频率</option>
+            </select>
+            <div class="help-text">选择生词本的排序方式</div>
+          </div>
+        </div>
+      </div>
+
       <div class="form-group">
-        <h3>AI服务配置</h3>
-        <div class="input-wrapper">
-          <label for="aiBaseUrl">AI Base URL</label>
-          <input type="text" id="aiBaseUrl" placeholder="https://api.openai.com/v1/chat/completions">
-          <div class="help-text">输入您的AI API基础URL地址</div>
+        <h3>生词本管理</h3>
+        <div class="vocabulary-table-container" style="margin-top: 20px;">
+          <table class="vocabulary-table">
+            <thead>
+              <tr>
+                <th>单词</th>
+                <th>翻译</th>
+                <th>添加时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="vocabularyTableBody">
+              <!-- 生词本数据将通过JavaScript动态加载 -->
+              <tr>
+                <td colspan="4" class="vocabulary-empty">暂无生词记录</td>
+              </tr>
+              <!-- 示例数据，实际使用时会被JavaScript替换 -->
+              <tr>
+                <td class="word" title="serendipity">serendipity</td>
+                <td class="translation" title="意外发现美好事物的能力；机缘巧合">意外发现美好事物的能力；机缘巧合</td>
+                <td class="date" title="2023-10-15 14:30:22">2023-10-15 14:30</td>
+                <td><button class="delete-btn" title="删除此生词">删除</button></td>
+              </tr>
+              <tr>
+                <td class="word" title="ubiquitous">ubiquitous</td>
+                <td class="translation" title="无所不在的；普遍存在的">无所不在的；普遍存在的</td>
+                <td class="date" title="2023-10-14 09:15:47">2023-10-14 09:15</td>
+                <td><button class="delete-btn" title="删除此生词">删除</button></td>
+              </tr>
+              <tr>
+                <td class="word" title="ephemeral">ephemeral</td>
+                <td class="translation" title="短暂的；瞬息的">短暂的；瞬息的</td>
+                <td class="date" title="2023-10-13 16:45:33">2023-10-13 16:45</td>
+                <td><button class="delete-btn" title="删除此生词">删除</button></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        
-        <div class="input-wrapper">
-          <label for="apiKey">API Key</label>
-          <input type="password" id="apiKey" placeholder="输入您的API密钥">
-          <div class="help-text">您的AI服务API密钥将被安全存储</div>
-        </div>
-        
-        <div class="input-wrapper">
-          <label for="aiModel">AI模型</label>
-          <input type="text" id="aiModel" placeholder="x-ai/grok-4-fast">
-          <div class="help-text">使用的AI模型名称（如：gpt-3.5-turbo、gpt-4等）</div>
-        </div>
-        
-        <div class="button-group" style="margin-top: 20px; justify-content: flex-start;">
-          <button type="button" class="btn btn-secondary" id="testConnectionBtn">测试连接</button>
+        <div class="vocabulary-controls">
+          <div class="button-group" style="margin-top: 10px; justify-content: flex-start;">
+            <button type="button" class="btn btn-secondary" id="clearVocabularyBtn">清空生词本</button>
+          </div>
         </div>
       </div>
-      
-      <div class="button-group">
-        <button type="button" class="btn btn-secondary" id="resetBtn">重置</button>
-        <button type="submit" class="btn btn-primary" id="saveBtn">保存设置</button>
-      </div>
+
     </form>
   </div>
-  
+
   <div id="statusMessage" class="status-message"></div>
-  
+
   <script src="options.js"></script>
 </body>
+
 </html>

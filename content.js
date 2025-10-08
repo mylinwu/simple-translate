@@ -1,17 +1,35 @@
 // 内容脚本 - 处理页面交互和DOM操作
 
+// 防抖函数工具
+function debounce(func, delay) {
+  let timeoutId = null;
+  return function(...args) {
+    // 清除之前的定时器
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+    // 设置新的定时器（尾处理）
+    timeoutId = setTimeout(() => {
+      func.apply(this, args);
+    }, delay);
+  };
+}
+
 // 全局配置
 let config = {
   isEnabled: true,
   aiBaseUrl: '',
   apiKey: '',
-  aiModel: 'x-ai/grok-4-fast'
+  aiModel: 'x-ai/grok-4-fast',
+  // 生词本设置
+  autoAddToVocabulary: true,
+  maxVocabularySize: 100
 };
 
 // 初始化配置
 async function initConfig() {
   try {
-    const storedConfig = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel']);
+    const storedConfig = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel', 'autoAddToVocabulary', 'maxVocabularySize']);
     config = { ...config, ...storedConfig };
     console.log('配置初始化完成:', config);
   } catch (error) {
@@ -24,14 +42,13 @@ function isValidEnglishText(text) {
   if (!text || text.trim().length === 0) {
     return false;
   }
-  // 允许英文字母、常见标点和空格，但主要部分应该是英文
+  // 只允许纯英文字母（a-zA-Z）
   const trimmedText = text.trim();
   if (trimmedText.length < 1 || trimmedText.length > 50) {  // 限制长度
     return false;
   }
-  // 检查是否包含英文字母，且英文字母占主要部分
-  const englishChars = trimmedText.match(/[a-zA-Z]/g) || [];
-  return englishChars.length > 0 && (englishChars.length / trimmedText.length) > 0.5;
+  // 检查是否只包含英文字母
+  return /^[a-zA-Z]+$/.test(trimmedText);
 }
 
 // 获取选中的文本及其上下文
@@ -89,7 +106,8 @@ function getSelectedText() {
 }
 
 // 检查是否已存在翻译结果
-function hasExistingTranslation(selection) {
+// 新功能：通过检查父节点的innerHTML，判断该单词是否已经被翻译过
+function hasExistingTranslation(selection, word) {
   if (!selection || selection.rangeCount === 0) {
     return false;
   }
@@ -97,27 +115,38 @@ function hasExistingTranslation(selection) {
   const range = selection.getRangeAt(0);
   const selectedElement = range.commonAncestorContainer;
   
-  // 获取选中内容的下一个兄弟节点
-  let nextSibling = selectedElement.nextSibling;
-  if (selectedElement.nodeType === Node.TEXT_NODE) {
-    nextSibling = selectedElement.parentNode.nextSibling;
+  // 获取父节点
+  let parentNode = selectedElement.parentNode;
+  if (selectedElement.nodeType === Node.ELEMENT_NODE) {
+    parentNode = selectedElement;
   }
   
-  // 检查是否存在翻译元素
-  while (nextSibling) {
-    if (nextSibling.nodeType === Node.ELEMENT_NODE) {
-      if (nextSibling.classList && nextSibling.classList.contains('my-ai-translation')) {
-        return true;
-      }
-    }
-    nextSibling = nextSibling.nextSibling;
+  // 如果父节点是文本节点，则获取其父元素
+  const parentElement = parentNode.nodeType === Node.TEXT_NODE ? parentNode.parentElement : parentNode;
+  
+  if (!parentElement) {
+    return false;
+  }
+  
+  // 检查父节点的innerHTML中是否已存在该单词的翻译
+  // 通过查找带有data-original-word属性的code标签来判断
+  const innerHTML = parentElement.innerHTML;
+  const normalizedWord = word.toLowerCase();
+  
+  // 使用正则表达式查找是否存在该单词的翻译标签
+  const translationRegex = new RegExp(`<code[^>]*data-original-word=["']${normalizedWord}["'][^>]*class=["'][^"']*my-ai-translation[^"']*["'][^>]*>`, 'i');
+  const translationRegex2 = new RegExp(`<code[^>]*class=["'][^"']*my-ai-translation[^"']*["'][^>]*data-original-word=["']${normalizedWord}["'][^>]*>`, 'i');
+  
+  if (translationRegex.test(innerHTML) || translationRegex2.test(innerHTML)) {
+    console.log(`单词 "${word}" 已经被翻译过，跳过`);
+    return true;
   }
   
   return false;
 }
 
 // 插入翻译结果
-function insertTranslation(selection, translation) {
+function insertTranslation(selection, translation, originalWord) {
   if (!selection || selection.rangeCount === 0) {
     return;
   }
@@ -129,6 +158,9 @@ function insertTranslation(selection, translation) {
     const translationElement = document.createElement('code');
     translationElement.className = 'my-ai-translation';
     translationElement.textContent = `${translation}`; // 全角空格 + 翻译结果
+    
+    // 添加原始单词的元数据
+    translationElement.setAttribute('data-original-word', originalWord.toLowerCase());
     
     // 添加样式
     translationElement.style.cssText = `
@@ -147,7 +179,7 @@ function insertTranslation(selection, translation) {
     range.collapse(false); // 折叠到选区末尾
     range.insertNode(translationElement);
     
-    console.log('翻译已插入:', translation);
+    console.log('翻译已插入:', translation, '原始单词:', originalWord);
     
   } catch (error) {
     console.error('插入翻译失败:', error);
@@ -162,6 +194,105 @@ function removeTranslation(element) {
   }
 }
 
+// 生词收集功能
+const vocabularyCollector = {
+  /**
+   * 添加生词到生词本
+   * @param {string} word - 单词
+   * @param {string} translation - 翻译
+   * @param {string} context - 上下文作为例句
+   * @returns {Promise<boolean>} - 是否添加成功
+   */
+  async addWord(word, translation, context = '') {
+    try {
+      // 检查是否开启了自动添加生词功能
+      if (!config.autoAddToVocabulary) {
+        console.log('自动添加生词功能已关闭');
+        return false;
+      }
+      
+      // 获取当前生词本
+      const vocabulary = await this.getVocabulary();
+      
+      // 检查单词是否已存在
+      const existingWordIndex = vocabulary.findIndex(item => item.word.toLowerCase() === word.toLowerCase());
+      
+      if (existingWordIndex !== -1) {
+        // 如果单词已存在，更新使用次数
+        vocabulary[existingWordIndex].useCount = (vocabulary[existingWordIndex].useCount || 0) + 1;
+        vocabulary[existingWordIndex].translation = translation;
+        if (context) {
+          vocabulary[existingWordIndex].example = context;
+        }
+        console.log(`更新已有单词: ${word}, 使用次数: ${vocabulary[existingWordIndex].useCount}`);
+      } else {
+        // 添加新单词
+        const newWord = {
+          word,
+          translation,
+          example: context,
+          addTime: new Date().toISOString(),
+          useCount: 1
+        };
+        
+        vocabulary.push(newWord);
+        console.log(`添加新单词: ${word}`);
+        
+        // 检查生词本大小限制
+        if (vocabulary.length > config.maxVocabularySize) {
+          // 按使用次数和添加时间排序，删除最不常用的单词
+          vocabulary.sort((a, b) => {
+            if (a.useCount !== b.useCount) {
+              return a.useCount - b.useCount;
+            }
+            return new Date(a.addTime) - new Date(b.addTime);
+          });
+          
+          // 删除超出限制的单词
+          vocabulary.splice(0, vocabulary.length - config.maxVocabularySize);
+          console.log(`生词本已满，删除了最不常用的单词，当前大小: ${vocabulary.length}`);
+        }
+      }
+      
+      // 保存生词本
+      await chrome.storage.sync.set({ vocabulary });
+      return true;
+    } catch (error) {
+      console.error('添加生词失败:', error);
+      return false;
+    }
+  },
+  
+  /**
+   * 查询生词本中是否包含指定单词
+   * @param {string} word - 要查询的单词
+   * @returns {Promise<Object|null>} - 生词对象或null
+   */
+  async getWord(word) {
+    try {
+      const vocabulary = await this.getVocabulary();
+      return vocabulary.find(item => item.word.toLowerCase() === word.toLowerCase()) || null;
+    } catch (error) {
+      console.error('查询生词失败:', error);
+      return null;
+    }
+  },
+  
+  /**
+   * 获取生词本列表
+   * @returns {Promise<Array>} - 生词列表
+   */
+  async getVocabulary() {
+    try {
+      const result = await chrome.storage.sync.get('vocabulary');
+      return result.vocabulary || [];
+    } catch (error) {
+      console.error('获取生词本失败:', error);
+      return [];
+    }
+  }
+};
+
 // 处理选择变化事件
 // 新功能：此函数现在会获取选中文本的上下文，并将其传递给翻译请求
 async function handleSelectionChange() {
@@ -170,47 +301,54 @@ async function handleSelectionChange() {
     return;
   }
   
-  // 延迟执行，确保选区已建立
-  setTimeout(async () => {
-    try {
-      const selection = window.getSelection();
-      const selectedData = getSelectedTextWithContext();
-      
-      if (!selectedData) {
-        return;
-      }
-      
-      const { text: selectedText, context } = selectedData;
-      
-      // 检查是否已存在翻译
-      if (hasExistingTranslation(selection)) {
-        console.log('该单词已翻译，跳过');
-        return;
-      }
-      
-      console.log('选中的英文单词:', selectedText);
-      console.log('上下文:', context);
-      
-      // 调用后台脚本进行翻译
-      // 新功能：现在传递context参数，包含选中文本的上下文信息
-      const response = await chrome.runtime.sendMessage({
-        action: 'translate',
-        text: selectedText,
-        context: context
-      });
-      
-      if (response && response.success) {
-        // 插入翻译结果
-        insertTranslation(selection, response.translation);
-      } else {
-        console.error('翻译失败:', response);
-      }
-      
-    } catch (error) {
-      console.error('翻译过程出错:', error);
+  try {
+    const selection = window.getSelection();
+    const selectedData = getSelectedTextWithContext();
+    
+    if (!selectedData) {
+      return;
     }
-  }, 100);
+    
+    const { text: selectedText, context } = selectedData;
+    
+    // 检查是否已存在翻译（传入单词参数）
+    if (hasExistingTranslation(selection, selectedText)) {
+      console.log('该单词已翻译，跳过');
+      return;
+    }
+    
+    console.log('选中的英文单词:', selectedText);
+    console.log('上下文:', context);
+    
+    // 调用后台脚本进行翻译
+    // 新功能：现在传递context参数，包含选中文本的上下文信息
+    const response = await chrome.runtime.sendMessage({
+      action: 'translate',
+      text: selectedText,
+      context: context
+    });
+    
+    if (response && response.success) {
+      // 插入翻译结果（传入原始单词）
+      insertTranslation(selection, response.translation, selectedText);
+      
+      // 自动添加生词到生词本
+      try {
+        await vocabularyCollector.addWord(selectedText, response.translation, context);
+      } catch (error) {
+        console.error('自动添加生词失败:', error);
+      }
+    } else {
+      console.error('翻译失败:', response);
+    }
+    
+  } catch (error) {
+    console.error('翻译过程出错:', error);
+  }
 }
+
+// 创建防抖版本的 handleSelectionChange（300ms 延迟，尾处理）
+const debouncedHandleSelectionChange = debounce(handleSelectionChange, 500);
 
 // 处理点击事件（用于删除翻译）
 function handleClick(event) {
@@ -238,6 +376,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.changes.aiModel) {
       config.aiModel = request.changes.aiModel.newValue;
     }
+    if (request.changes.autoAddToVocabulary) {
+      config.autoAddToVocabulary = request.changes.autoAddToVocabulary.newValue;
+    }
+    if (request.changes.maxVocabularySize) {
+      config.maxVocabularySize = request.changes.maxVocabularySize.newValue;
+    }
     
     console.log('配置已更新:', config);
     sendResponse({ success: true });
@@ -249,8 +393,8 @@ function init() {
   // 加载配置
   initConfig();
   
-  // 绑定事件监听器
-  document.addEventListener('selectionchange', handleSelectionChange);
+  // 绑定事件监听器（使用防抖版本）
+  document.addEventListener('selectionchange', debouncedHandleSelectionChange);
   document.addEventListener('click', handleClick, true); // 使用捕获阶段
   
   console.log('AI翻译内容脚本已加载');

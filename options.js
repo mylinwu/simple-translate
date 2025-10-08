@@ -8,8 +8,259 @@ const defaultConfig = {
   isEnabled: true,
   aiBaseUrl: '',
   apiKey: '',
-  aiModel: 'x-ai/grok-4-fast'
+  aiModel: 'qwen-turbo',
+  // 生词本设置
+  autoAddToVocabulary: true,
+  maxVocabularySize: 100,
+  vocabularySortOrder: 'recent' // recent, alphabetical, frequency
 };
+
+// 生词本数据管理
+const vocabularyManager = {
+  /**
+   * 添加生词到生词本
+   * @param {string} word - 单词
+   * @param {string} translation - 翻译
+   * @param {string} example - 例句
+   * @returns {Promise<boolean>} - 是否添加成功
+   */
+  async addWord(word, translation, example = '') {
+    try {
+      // 获取当前生词本
+      const vocabulary = await this.getVocabulary();
+      
+      // 检查单词是否已存在
+      const existingWordIndex = vocabulary.findIndex(item => item.word.toLowerCase() === word.toLowerCase());
+      
+      if (existingWordIndex !== -1) {
+        // 如果单词已存在，更新使用次数
+        vocabulary[existingWordIndex].useCount = (vocabulary[existingWordIndex].useCount || 0) + 1;
+        vocabulary[existingWordIndex].translation = translation;
+        if (example) {
+          vocabulary[existingWordIndex].example = example;
+        }
+      } else {
+        // 添加新单词
+        const newWord = {
+          word,
+          translation,
+          example,
+          addTime: new Date().toISOString(),
+          useCount: 1
+        };
+        
+        vocabulary.push(newWord);
+        
+        // 检查生词本大小限制
+        const config = await this.getConfig();
+        if (vocabulary.length > config.maxVocabularySize) {
+          // 按使用次数和添加时间排序，删除最不常用的单词
+          vocabulary.sort((a, b) => {
+            if (a.useCount !== b.useCount) {
+              return a.useCount - b.useCount;
+            }
+            return new Date(a.addTime) - new Date(b.addTime);
+          });
+          
+          // 删除超出限制的单词
+          vocabulary.splice(0, vocabulary.length - config.maxVocabularySize);
+        }
+      }
+      
+      // 保存生词本
+      await chrome.storage.sync.set({ vocabulary });
+      return true;
+    } catch (error) {
+      console.error('添加生词失败:', error);
+      return false;
+    }
+  },
+  
+  /**
+   * 查询生词本中是否包含指定单词
+   * @param {string} word - 要查询的单词
+   * @returns {Promise<Object|null>} - 生词对象或null
+   */
+  async getWord(word) {
+    try {
+      const vocabulary = await this.getVocabulary();
+      return vocabulary.find(item => item.word.toLowerCase() === word.toLowerCase()) || null;
+    } catch (error) {
+      console.error('查询生词失败:', error);
+      return null;
+    }
+  },
+  
+  /**
+   * 删除生词
+   * @param {string} word - 要删除的单词
+   * @returns {Promise<boolean>} - 是否删除成功
+   */
+  async deleteWord(word) {
+    try {
+      const vocabulary = await this.getVocabulary();
+      const index = vocabulary.findIndex(item => item.word.toLowerCase() === word.toLowerCase());
+      
+      if (index !== -1) {
+        vocabulary.splice(index, 1);
+        await chrome.storage.sync.set({ vocabulary });
+        return true;
+      }
+      
+      return false;
+    } catch (error) {
+      console.error('删除生词失败:', error);
+      return false;
+    }
+  },
+  
+  /**
+   * 清空生词本
+   * @returns {Promise<boolean>} - 是否清空成功
+   */
+  async clearVocabulary() {
+    try {
+      await chrome.storage.sync.set({ vocabulary: [] });
+      return true;
+    } catch (error) {
+      console.error('清空生词本失败:', error);
+      return false;
+    }
+  },
+  
+  /**
+   * 获取生词本列表
+   * @returns {Promise<Array>} - 生词列表
+   */
+  async getVocabulary() {
+    try {
+      const result = await chrome.storage.sync.get('vocabulary');
+      return result.vocabulary || [];
+    } catch (error) {
+      console.error('获取生词本失败:', error);
+      return [];
+    }
+  },
+  
+  /**
+   * 获取排序后的生词本列表
+   * @returns {Promise<Array>} - 排序后的生词列表
+   */
+  async getSortedVocabulary() {
+    try {
+      const vocabulary = await this.getVocabulary();
+      const config = await this.getConfig();
+      
+      // 根据设置排序
+      switch (config.vocabularySortOrder) {
+        case 'alphabetical':
+          return vocabulary.sort((a, b) => a.word.localeCompare(b.word));
+        case 'frequency':
+          return vocabulary.sort((a, b) => b.useCount - a.useCount);
+        case 'recent':
+        default:
+          return vocabulary.sort((a, b) => new Date(b.addTime) - new Date(a.addTime));
+      }
+    } catch (error) {
+      console.error('获取排序后的生词本失败:', error);
+      return [];
+    }
+  },
+  
+  /**
+   * 获取配置
+   * @returns {Promise<Object>} - 配置对象
+   */
+  async getConfig() {
+    try {
+      const config = await chrome.storage.sync.get(Object.keys(defaultConfig));
+      return { ...defaultConfig, ...config };
+    } catch (error) {
+      console.error('获取配置失败:', error);
+      return defaultConfig;
+    }
+  }
+};
+
+// 处理功能开关按钮点击
+function handleToggleButton() {
+  if (!elements || !elements.isEnabled || !elements.toggleButton) {
+    console.error('按钮元素未初始化');
+    return;
+  }
+  
+  // 切换状态
+  const newState = !elements.isEnabled.checked;
+  elements.isEnabled.checked = newState;
+  
+  // 更新按钮样式和文字
+  updateToggleButton(newState);
+  
+  // 保存配置
+  handleConfigChange();
+}
+
+// 更新功能开关按钮的显示
+function updateToggleButton(isEnabled) {
+  if (!elements || !elements.toggleButton) {
+    return;
+  }
+  
+  const button = elements.toggleButton;
+  const icon = button.querySelector('.status-icon');
+  const text = button.querySelector('.status-text');
+  
+  if (isEnabled) {
+    button.className = 'toggle-button enabled';
+    icon.textContent = '✓';
+    text.textContent = 'AI翻译已启用';
+  } else {
+    button.className = 'toggle-button disabled';
+    icon.textContent = '✕';
+    text.textContent = 'AI翻译已关闭';
+  }
+}
+
+// 初始化手风琴效果
+function initAccordions() {
+  // AI服务配置手风琴
+  const aiConfigHeader = document.getElementById('aiConfigHeader');
+  const aiConfigContent = document.getElementById('aiConfigContent');
+  const aiConfigIcon = aiConfigHeader?.querySelector('.accordion-icon');
+  
+  if (aiConfigHeader && aiConfigContent && aiConfigIcon) {
+    aiConfigHeader.addEventListener('click', () => {
+      const isExpanded = aiConfigContent.classList.contains('expanded');
+      
+      if (isExpanded) {
+        aiConfigContent.classList.remove('expanded');
+        aiConfigIcon.classList.remove('expanded');
+      } else {
+        aiConfigContent.classList.add('expanded');
+        aiConfigIcon.classList.add('expanded');
+      }
+    });
+  }
+  
+  // 生词本设置手风琴
+  const vocabSettingsHeader = document.getElementById('vocabSettingsHeader');
+  const vocabSettingsContent = document.getElementById('vocabSettingsContent');
+  const vocabSettingsIcon = vocabSettingsHeader?.querySelector('.accordion-icon');
+  
+  if (vocabSettingsHeader && vocabSettingsContent && vocabSettingsIcon) {
+    vocabSettingsHeader.addEventListener('click', () => {
+      const isExpanded = vocabSettingsContent.classList.contains('expanded');
+      
+      if (isExpanded) {
+        vocabSettingsContent.classList.remove('expanded');
+        vocabSettingsIcon.classList.remove('expanded');
+      } else {
+        vocabSettingsContent.classList.add('expanded');
+        vocabSettingsIcon.classList.add('expanded');
+      }
+    });
+  }
+}
 
 // 显示状态消息
 function showStatusMessage(message, type = 'success') {
@@ -24,16 +275,16 @@ function showStatusMessage(message, type = 'success') {
   statusEl.className = `status-message ${type}`;
   statusEl.classList.add('show');
   
-  // 3秒后自动隐藏
+  // 2秒后自动隐藏（即时保存时缩短提示时间）
   setTimeout(() => {
     statusEl.classList.remove('show');
-  }, 3000);
+  }, 2000);
 }
 
 // 加载配置
 async function loadConfig() {
   try {
-    const config = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel']);
+    const config = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel', 'autoAddToVocabulary', 'maxVocabularySize', 'vocabularySortOrder']);
     
     // 检查元素是否已初始化
     if (!elements) {
@@ -43,9 +294,27 @@ async function loadConfig() {
     
     // 设置表单值
     elements.isEnabled.checked = config.isEnabled !== undefined ? config.isEnabled : defaultConfig.isEnabled;
+    
+    // 更新功能开关按钮显示
+    updateToggleButton(elements.isEnabled.checked);
+    
     elements.aiBaseUrl.value = config.aiBaseUrl || defaultConfig.aiBaseUrl;
     elements.apiKey.value = config.apiKey || defaultConfig.apiKey;
     elements.aiModel.value = config.aiModel || defaultConfig.aiModel;
+    
+    // 设置生词本配置
+    if (elements.autoAddToVocabulary) {
+      elements.autoAddToVocabulary.checked = config.autoAddToVocabulary !== undefined ? config.autoAddToVocabulary : defaultConfig.autoAddToVocabulary;
+    }
+    if (elements.maxVocabularySize) {
+      elements.maxVocabularySize.value = config.maxVocabularySize !== undefined ? config.maxVocabularySize : defaultConfig.maxVocabularySize;
+    }
+    if (elements.vocabularySortOrder) {
+      elements.vocabularySortOrder.value = config.vocabularySortOrder !== undefined ? config.vocabularySortOrder : defaultConfig.vocabularySortOrder;
+    }
+    
+    // 加载生词本数据
+    await loadVocabularyTable();
     
     console.log('配置加载成功');
   } catch (error) {
@@ -69,6 +338,24 @@ async function saveConfig() {
       apiKey: elements.apiKey.value.trim(),
       aiModel: elements.aiModel.value.trim() || defaultConfig.aiModel
     };
+    
+    // 获取生词本设置
+    if (elements.autoAddToVocabulary) {
+      newConfig.autoAddToVocabulary = elements.autoAddToVocabulary.checked;
+    }
+    if (elements.maxVocabularySize) {
+      const maxSize = parseInt(elements.maxVocabularySize.value, 10);
+      if (!isNaN(maxSize) && maxSize >= 10 && maxSize <= 1000) {
+        newConfig.maxVocabularySize = maxSize;
+      } else {
+        showStatusMessage('最大生词数量必须在10-1000之间', 'error');
+        elements.maxVocabularySize.focus();
+        return false;
+      }
+    }
+    if (elements.vocabularySortOrder) {
+      newConfig.vocabularySortOrder = elements.vocabularySortOrder.value;
+    }
     
     // 验证配置
     if (newConfig.isEnabled && !newConfig.aiBaseUrl) {
@@ -98,7 +385,7 @@ async function saveConfig() {
     await chrome.storage.sync.set(newConfig);
     
     console.log('配置保存成功:', newConfig);
-    showStatusMessage('设置已保存成功！', 'success');
+    showStatusMessage('设置已自动保存', 'success');
     
     // 通知所有内容脚本配置已更新
     await notifyConfigUpdate(newConfig);
@@ -302,61 +589,232 @@ async function notifyConfigUpdate(config) {
   }
 }
 
-// 重置配置
-async function resetConfig() {
-  if (confirm('确定要重置所有设置为默认值吗？')) {
-    try {
-      // 检查元素是否已初始化
-      if (!elements) {
-        throw new Error('DOM元素未初始化');
-      }
-      
-      // 重置为默认值
-      elements.isEnabled.checked = defaultConfig.isEnabled;
-      elements.aiBaseUrl.value = defaultConfig.aiBaseUrl;
-      elements.apiKey.value = defaultConfig.apiKey;
-      elements.aiModel.value = defaultConfig.aiModel;
-      
-      // 保存重置后的配置
-      await chrome.storage.sync.set(defaultConfig);
-      
-      // 通知内容脚本
-      await notifyConfigUpdate(defaultConfig);
-      
-      showStatusMessage('设置已重置为默认值', 'success');
-      console.log('配置已重置');
-      
-    } catch (error) {
-      console.error('重置配置失败:', error);
-      showStatusMessage('重置失败: ' + error.message, 'error');
+
+// 处理配置变更（即时保存）
+async function handleConfigChange() {
+  // 防抖处理，避免频繁保存
+  if (handleConfigChange.timeout) {
+    clearTimeout(handleConfigChange.timeout);
+  }
+  
+  handleConfigChange.timeout = setTimeout(async () => {
+    await saveConfig();
+  }, 500); // 500ms 防抖
+}
+
+// 当前排序状态
+let currentSortField = 'addTime';
+let currentSortOrder = 'desc'; // 'asc' 或 'desc'
+
+// 获取排序图标
+function getSortIcon(field) {
+  if (currentSortField === field) {
+    return currentSortOrder === 'asc' ? '↑' : '↓';
+  }
+  return '';
+}
+
+// 处理排序
+async function handleSort(field) {
+  // 如果点击的是当前排序字段，则切换排序顺序
+  if (currentSortField === field) {
+    currentSortOrder = currentSortOrder === 'asc' ? 'desc' : 'asc';
+  } else {
+    // 否则，设置新的排序字段，默认为降序
+    currentSortField = field;
+    currentSortOrder = 'desc';
+  }
+  
+  // 更新vocabularyManager的排序配置
+  let configSortOrder;
+  if (field === 'word') {
+    configSortOrder = 'alphabetical';
+  } else if (field === 'useCount') {
+    configSortOrder = 'frequency';
+  } else {
+    configSortOrder = 'recent';
+  }
+  
+  // 更新排序选择器
+  if (elements.vocabularySortOrder) {
+    elements.vocabularySortOrder.value = configSortOrder;
+  }
+  
+  // 保存配置
+  await saveConfig();
+  
+  // 重新加载表格
+  await loadVocabularyTable();
+}
+
+// 显示单词详情
+function showWordDetail(wordData) {
+  const addDate = new Date(wordData.addTime);
+  const formattedDate = `${addDate.getFullYear()}-${String(addDate.getMonth() + 1).padStart(2, '0')}-${String(addDate.getDate()).padStart(2, '0')} ${String(addDate.getHours()).padStart(2, '0')}:${String(addDate.getMinutes()).padStart(2, '0')}`;
+  
+  const detailHtml = `
+    <div class="word-detail">
+      <h3>${wordData.word}</h3>
+      <p><strong>翻译：</strong>${wordData.translation}</p>
+      <p><strong>例句：</strong>${wordData.example || '无'}</p>
+    </div>
+  `;
+  
+  // 创建模态框显示详情
+  const modal = document.createElement('div');
+  modal.className = 'word-detail-modal';
+  modal.innerHTML = `
+    <div class="modal-content">
+      <span class="close-modal">&times;</span>
+      ${detailHtml}
+    </div>
+  `;
+  
+  document.body.appendChild(modal);
+  
+  // 添加关闭事件
+  const closeModal = modal.querySelector('.close-modal');
+  closeModal.addEventListener('click', function() {
+    document.body.removeChild(modal);
+  });
+  
+  // 点击模态框外部关闭
+  modal.addEventListener('click', function(e) {
+    if (e.target === modal) {
+      document.body.removeChild(modal);
     }
+  });
+}
+
+// 加载生词本表格
+async function loadVocabularyTable() {
+  try {
+    // 检查元素是否已初始化
+    if (!elements) {
+      console.error('DOM元素未初始化');
+      return;
+    }
+    
+    // 获取生词本表格容器
+    const tableContainer = document.querySelector('.vocabulary-table-container');
+    if (!tableContainer) {
+      console.error('生词本表格容器未找到');
+      return;
+    }
+    
+    // 获取排序后的生词列表
+    const vocabulary = await vocabularyManager.getSortedVocabulary();
+    
+    // 清空表格
+    tableContainer.innerHTML = '';
+    
+    if (vocabulary.length === 0) {
+      // 生词本为空，显示提示信息
+      tableContainer.innerHTML = '<div class="empty-vocabulary">生词本为空，开始添加生词吧！</div>';
+      return;
+    }
+    
+    // 创建表格
+    const table = document.createElement('table');
+    table.className = 'vocabulary-table';
+    
+    // 创建表头
+    const thead = document.createElement('thead');
+    thead.innerHTML = `
+      <tr>
+        <th>单词</th>
+        <th>翻译</th>
+        <th>例句</th>
+        <th>操作</th>
+      </tr>
+    `;
+    table.appendChild(thead);
+    
+    // 创建表体
+    const tbody = document.createElement('tbody');
+    vocabulary.forEach(item => {
+      const row = document.createElement('tr');
+      
+      // 格式化日期
+      const addDate = new Date(item.addTime);
+      const formattedDate = `${addDate.getFullYear()}-${String(addDate.getMonth() + 1).padStart(2, '0')}-${String(addDate.getDate()).padStart(2, '0')}`;
+      
+      row.innerHTML = `
+        <td class="word-cell">${item.word}</td>
+        <td class="translation-cell">${item.translation}</td>
+        <td class="example-cell"><span title="${item.example}">${item.example || '-'}</span></td>
+        <td class="action-cell">
+          <button class="btn-delete" data-word="${item.word}">删除</button>
+        </td>
+      `;
+      
+      tbody.appendChild(row);
+    });
+    
+    table.appendChild(tbody);
+    tableContainer.appendChild(table);
+    
+    // 绑定删除按钮事件
+    const deleteButtons = tableContainer.querySelectorAll('.btn-delete');
+    deleteButtons.forEach(button => {
+      button.addEventListener('click', handleDeleteWord);
+    });
+    
+    console.log('生词本表格加载完成');
+  } catch (error) {
+    console.error('加载生词本表格失败:', error);
+    showStatusMessage('加载生词本失败: ' + error.message, 'error');
   }
 }
 
-// 表单提交处理
-async function handleFormSubmit(event) {
-  event.preventDefault();
-  
-  // 检查元素是否已初始化
-  if (!elements || !elements.saveBtn) {
-    console.error('保存按钮元素未初始化');
-    return;
-  }
-  
-  // 禁用保存按钮防止重复提交
-  elements.saveBtn.disabled = true;
-  elements.saveBtn.textContent = '保存中...';
-  
+// 处理删除生词
+async function handleDeleteWord(event) {
   try {
-    const success = await saveConfig();
-    if (success) {
-      // 保存成功，可以关闭页面或保持打开
-      console.log('配置保存完成');
+    const word = event.target.dataset.word;
+    if (!word) {
+      console.error('未找到要删除的单词');
+      return;
     }
-  } finally {
-    // 恢复按钮状态
-    elements.saveBtn.disabled = false;
-    elements.saveBtn.textContent = '保存设置';
+    
+    if (confirm(`确定要删除单词 "${word}" 吗？`)) {
+      const success = await vocabularyManager.deleteWord(word);
+      if (success) {
+        showStatusMessage(`单词 "${word}" 已删除`, 'success');
+        // 重新加载生词本表格
+        await loadVocabularyTable();
+      } else {
+        showStatusMessage(`删除单词 "${word}" 失败`, 'error');
+      }
+    }
+  } catch (error) {
+    console.error('删除生词失败:', error);
+    showStatusMessage('删除生词失败: ' + error.message, 'error');
+  }
+}
+
+// 处理清空生词本
+async function handleClearVocabulary() {
+  try {
+    const vocabulary = await vocabularyManager.getVocabulary();
+    
+    if (vocabulary.length === 0) {
+      showStatusMessage('生词本已经为空', 'error');
+      return;
+    }
+    
+    if (confirm(`确定要清空生词本吗？此操作将删除所有 ${vocabulary.length} 个生词，且无法恢复。`)) {
+      const success = await vocabularyManager.clearVocabulary();
+      if (success) {
+        showStatusMessage('生词本已清空', 'success');
+        // 重新加载生词本表格
+        await loadVocabularyTable();
+      } else {
+        showStatusMessage('清空生词本失败', 'error');
+      }
+    }
+  } catch (error) {
+    console.error('清空生词本失败:', error);
+    showStatusMessage('清空生词本失败: ' + error.message, 'error');
   }
 }
 
@@ -376,12 +834,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // 初始化DOM元素引用
   elements = {
     isEnabled: document.getElementById('isEnabled'),
+    toggleButton: document.getElementById('toggleButton'),
     aiBaseUrl: document.getElementById('aiBaseUrl'),
     apiKey: document.getElementById('apiKey'),
     aiModel: document.getElementById('aiModel'),
+    autoAddToVocabulary: document.getElementById('autoAddToVocabulary'),
+    maxVocabularySize: document.getElementById('maxVocabularySize'),
+    vocabularySortOrder: document.getElementById('vocabularySortOrder'),
     form: document.getElementById('optionsForm'),
-    resetBtn: document.getElementById('resetBtn'),
-    saveBtn: document.getElementById('saveBtn'),
     testConnectionBtn: document.getElementById('testConnectionBtn'),
     statusMessage: document.getElementById('statusMessage')
   };
@@ -397,10 +857,32 @@ document.addEventListener('DOMContentLoaded', () => {
   // 加载现有配置
   loadConfig();
   
-  // 绑定事件监听器
-  elements.form.addEventListener('submit', handleFormSubmit);
-  elements.resetBtn.addEventListener('click', resetConfig);
+  // 绑定事件监听器 - 即时保存
+  elements.form.addEventListener('submit', (e) => e.preventDefault()); // 阻止表单提交
   elements.testConnectionBtn.addEventListener('click', handleTestConnection);
+  
+  // 绑定功能开关按钮事件
+  if (elements.toggleButton) {
+    elements.toggleButton.addEventListener('click', handleToggleButton);
+  }
+  
+  // 初始化手风琴效果
+  initAccordions();
+  
+  // 为所有配置项添加即时保存监听器
+  elements.isEnabled.addEventListener('change', handleConfigChange);
+  elements.aiBaseUrl.addEventListener('input', handleConfigChange);
+  elements.apiKey.addEventListener('input', handleConfigChange);
+  elements.aiModel.addEventListener('input', handleConfigChange);
+  elements.autoAddToVocabulary.addEventListener('change', handleConfigChange);
+  elements.maxVocabularySize.addEventListener('input', handleConfigChange);
+  elements.vocabularySortOrder.addEventListener('change', handleConfigChange);
+  
+  // 绑定生词本管理按钮事件
+  const clearVocabularyBtn = document.getElementById('clearVocabularyBtn');
+  if (clearVocabularyBtn) {
+    clearVocabularyBtn.addEventListener('click', handleClearVocabulary);
+  }
   
   // 输入框实时验证
   elements.aiBaseUrl.addEventListener('input', () => {
