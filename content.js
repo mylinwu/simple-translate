@@ -42,13 +42,13 @@ function isValidEnglishText(text) {
   if (!text || text.trim().length === 0) {
     return false;
   }
-  // 只允许纯英文字母（a-zA-Z）
+  // 只允许纯英文字母（a-zA-Z-）
   const trimmedText = text.trim();
   if (trimmedText.length < 1 || trimmedText.length > 50) {  // 限制长度
     return false;
   }
   // 检查是否只包含英文字母
-  return /^[a-zA-Z]+$/.test(trimmedText);
+  return /^[a-zA-Z\-]+$/.test(trimmedText);
 }
 
 // 获取选中的文本及其上下文
