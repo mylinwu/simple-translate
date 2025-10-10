@@ -44,7 +44,7 @@ function extractDomain(url) {
     }
     return hostname;
   } catch (error) {
-    console.error('提取域名失败:', error);
+    Logger.error('提取域名失败:', error);
     return '';
   }
 }
@@ -57,16 +57,16 @@ async function initConfig() {
     
     // 获取当前页面的域名
     currentDomain = extractDomain(window.location.href);
-    console.log('当前域名:', currentDomain);
-    console.log('白名单:', config.whitelist);
+    Logger.log('当前域名:', currentDomain);
+    Logger.log('白名单:', config.whitelist);
     
     // 检查当前域名是否在白名单中
     const isEnabled = config.whitelist && config.whitelist.includes(currentDomain);
-    console.log('当前域名是否启用:', isEnabled);
+    Logger.log('当前域名是否启用:', isEnabled);
     
     return isEnabled;
   } catch (error) {
-    console.error('获取配置失败:', error);
+    Logger.error('获取配置失败:', error);
     return false;
   }
 }
@@ -119,12 +119,12 @@ function getSelectedTextWithContext() {
       }
     }
   } catch (error) {
-    console.error('获取上下文时出错:', error);
+    Logger.error('获取上下文时出错:', error);
     contextText = '';
   }
   
-  console.log('选中的文本:', selectedText);
-  console.log('上下文:', contextText);
+  Logger.log('选中的文本:', selectedText);
+  Logger.log('上下文:', contextText);
   
   return {
     text: selectedText,
@@ -172,7 +172,7 @@ function hasExistingTranslation(selection, word) {
   const translationRegex2 = new RegExp(`<code[^>]*class=["'][^"']*my-ai-translation[^"']*["'][^>]*data-original-word=["']${normalizedWord}["'][^>]*>`, 'i');
   
   if (translationRegex.test(innerHTML) || translationRegex2.test(innerHTML)) {
-    console.log(`单词 "${word}" 已经被翻译过，跳过`);
+    Logger.log(`单词 "${word}" 已经被翻译过，跳过`);
     return true;
   }
   
@@ -213,10 +213,10 @@ function insertTranslation(selection, translation, originalWord) {
     range.collapse(false); // 折叠到选区末尾
     range.insertNode(translationElement);
     
-    console.log('翻译已插入:', translation, '原始单词:', originalWord);
+    Logger.log('翻译已插入:', translation, '原始单词:', originalWord);
     
   } catch (error) {
-    console.error('插入翻译失败:', error);
+    Logger.error('插入翻译失败:', error);
   }
 }
 
@@ -224,7 +224,7 @@ function insertTranslation(selection, translation, originalWord) {
 function removeTranslation(element) {
   if (element && element.classList.contains('my-ai-translation')) {
     element.remove();
-    console.log('翻译已删除');
+    Logger.log('翻译已删除');
   }
 }
 
@@ -241,7 +241,7 @@ const vocabularyCollector = {
     try {
       // 检查是否开启了自动添加生词功能
       if (!config.autoAddToVocabulary) {
-        console.log('自动添加生词功能已关闭');
+        Logger.log('自动添加生词功能已关闭');
         return false;
       }
       
@@ -258,7 +258,7 @@ const vocabularyCollector = {
         if (context) {
           vocabulary[existingWordIndex].example = context;
         }
-        console.log(`更新已有单词: ${word}, 使用次数: ${vocabulary[existingWordIndex].useCount}`);
+        Logger.log(`更新已有单词: ${word}, 使用次数: ${vocabulary[existingWordIndex].useCount}`);
       } else {
         // 添加新单词
         const newWord = {
@@ -270,7 +270,7 @@ const vocabularyCollector = {
         };
         
         vocabulary.push(newWord);
-        console.log(`添加新单词: ${word}`);
+        Logger.log(`添加新单词: ${word}`);
         
         // 检查生词本大小限制
         if (vocabulary.length > config.maxVocabularySize) {
@@ -284,7 +284,7 @@ const vocabularyCollector = {
           
           // 删除超出限制的单词
           vocabulary.splice(0, vocabulary.length - config.maxVocabularySize);
-          console.log(`生词本已满，删除了最不常用的单词，当前大小: ${vocabulary.length}`);
+          Logger.log(`生词本已满，删除了最不常用的单词，当前大小: ${vocabulary.length}`);
         }
       }
       
@@ -292,7 +292,7 @@ const vocabularyCollector = {
       await chrome.storage.sync.set({ vocabulary });
       return true;
     } catch (error) {
-      console.error('添加生词失败:', error);
+      Logger.error('添加生词失败:', error);
       return false;
     }
   },
@@ -307,7 +307,7 @@ const vocabularyCollector = {
       const vocabulary = await this.getVocabulary();
       return vocabulary.find(item => item.word.toLowerCase() === word.toLowerCase()) || null;
     } catch (error) {
-      console.error('查询生词失败:', error);
+      Logger.error('查询生词失败:', error);
       return null;
     }
   },
@@ -321,7 +321,7 @@ const vocabularyCollector = {
       const result = await chrome.storage.sync.get('vocabulary');
       return result.vocabulary || [];
     } catch (error) {
-      console.error('获取生词本失败:', error);
+      Logger.error('获取生词本失败:', error);
       return [];
     }
   }
@@ -347,12 +347,12 @@ async function handleSelectionChange() {
     
     // 检查是否已存在翻译（传入单词参数）
     if (hasExistingTranslation(selection, selectedText)) {
-      console.log('该单词已翻译，跳过');
+      Logger.log('该单词已翻译，跳过');
       return;
     }
     
-    console.log('选中的英文单词:', selectedText);
-    console.log('上下文:', context);
+    Logger.log('选中的英文单词:', selectedText);
+    Logger.log('上下文:', context);
     
     // 调用后台脚本进行翻译
     // 新功能：现在传递context参数，包含选中文本的上下文信息
@@ -370,14 +370,14 @@ async function handleSelectionChange() {
       try {
         await vocabularyCollector.addWord(selectedText, response.translation, context);
       } catch (error) {
-        console.error('自动添加生词失败:', error);
+        Logger.error('自动添加生词失败:', error);
       }
     } else {
-      console.error('翻译失败:', response);
+      Logger.error('翻译失败:', response);
     }
     
   } catch (error) {
-    console.error('翻译过程出错:', error);
+    Logger.error('翻译过程出错:', error);
   }
 }
 
@@ -397,32 +397,32 @@ function handleClick(event) {
 // 附加事件监听器
 function attachEventListeners() {
   if (isListenersAttached) {
-    console.log('事件监听器已附加，跳过');
+    Logger.log('事件监听器已附加，跳过');
     return;
   }
   
   document.addEventListener('selectionchange', debouncedHandleSelectionChange);
   document.addEventListener('click', handleClick, true);
   isListenersAttached = true;
-  console.log('AI翻译事件监听器已附加');
+  Logger.log('AI翻译事件监听器已附加');
 }
 
 // 移除事件监听器
 function removeEventListeners() {
   if (!isListenersAttached) {
-    console.log('事件监听器未附加，跳过');
+    Logger.log('事件监听器未附加，跳过');
     return;
   }
   
   document.removeEventListener('selectionchange', debouncedHandleSelectionChange);
   document.removeEventListener('click', handleClick, true);
   isListenersAttached = false;
-  console.log('AI翻译事件监听器已移除');
+  Logger.log('AI翻译事件监听器已移除');
   
   // 清理页面上所有的翻译标签
   const translations = document.querySelectorAll('.my-ai-translation');
   translations.forEach(element => element.remove());
-  console.log('已清理所有翻译标签');
+  Logger.log('已清理所有翻译标签');
 }
 
 // 监听来自后台脚本的消息
@@ -445,14 +445,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       config.maxVocabularySize = request.changes.maxVocabularySize.newValue;
     }
     
-    console.log('配置已更新:', config);
+    Logger.log('配置已更新:', config);
     sendResponse({ success: true });
   } else if (request.action === 'whitelistUpdated') {
     // 白名单更新
     const isEnabled = request.isEnabled;
     const domain = request.domain;
     
-    console.log(`白名单更新: ${domain} - ${isEnabled ? '已启用' : '已禁用'}`);
+    Logger.log(`白名单更新: ${domain} - ${isEnabled ? '已启用' : '已禁用'}`);
     
     if (domain === currentDomain) {
       // 重新加载配置并初始化
@@ -478,7 +478,7 @@ async function init() {
     // 如果当前域名在白名单中，绑定事件监听器
     attachEventListeners();
   } else {
-    console.log(`当前域名 ${currentDomain} 不在白名单中，不启用AI翻译功能`);
+    Logger.log(`当前域名 ${currentDomain} 不在白名单中，不启用AI翻译功能`);
   }
 }
 
