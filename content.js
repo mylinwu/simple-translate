@@ -17,7 +17,7 @@ function debounce(func, delay) {
 
 // 全局配置
 let config = {
-  isEnabled: true,
+  whitelist: [],
   aiBaseUrl: '',
   apiKey: '',
   aiModel: 'x-ai/grok-4-fast',
@@ -26,14 +26,48 @@ let config = {
   maxVocabularySize: 100
 };
 
+// 当前页面的域名
+let currentDomain = '';
+
+// 事件监听器状态
+let isListenersAttached = false;
+
+// 提取一级域名的工具函数
+function extractDomain(url) {
+  try {
+    const urlObj = new URL(url);
+    const hostname = urlObj.hostname;
+    // 提取一级域名（例如：www.example.com -> example.com）
+    const parts = hostname.split('.');
+    if (parts.length >= 2) {
+      return parts.slice(-2).join('.');
+    }
+    return hostname;
+  } catch (error) {
+    console.error('提取域名失败:', error);
+    return '';
+  }
+}
+
 // 初始化配置
 async function initConfig() {
   try {
-    const storedConfig = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel', 'autoAddToVocabulary', 'maxVocabularySize']);
+    const storedConfig = await chrome.storage.sync.get(['whitelist', 'aiBaseUrl', 'apiKey', 'aiModel', 'autoAddToVocabulary', 'maxVocabularySize']);
     config = { ...config, ...storedConfig };
-    console.log('配置初始化完成:', config);
+    
+    // 获取当前页面的域名
+    currentDomain = extractDomain(window.location.href);
+    console.log('当前域名:', currentDomain);
+    console.log('白名单:', config.whitelist);
+    
+    // 检查当前域名是否在白名单中
+    const isEnabled = config.whitelist && config.whitelist.includes(currentDomain);
+    console.log('当前域名是否启用:', isEnabled);
+    
+    return isEnabled;
   } catch (error) {
     console.error('获取配置失败:', error);
+    return false;
   }
 }
 
@@ -296,8 +330,8 @@ const vocabularyCollector = {
 // 处理选择变化事件
 // 新功能：此函数现在会获取选中文本的上下文，并将其传递给翻译请求
 async function handleSelectionChange() {
-  // 检查功能是否启用
-  if (!config.isEnabled) {
+  // 检查功能是否启用（检查当前域名是否在白名单中）
+  if (!config.whitelist || !config.whitelist.includes(currentDomain)) {
     return;
   }
   
@@ -360,13 +394,41 @@ function handleClick(event) {
   }
 }
 
+// 附加事件监听器
+function attachEventListeners() {
+  if (isListenersAttached) {
+    console.log('事件监听器已附加，跳过');
+    return;
+  }
+  
+  document.addEventListener('selectionchange', debouncedHandleSelectionChange);
+  document.addEventListener('click', handleClick, true);
+  isListenersAttached = true;
+  console.log('AI翻译事件监听器已附加');
+}
+
+// 移除事件监听器
+function removeEventListeners() {
+  if (!isListenersAttached) {
+    console.log('事件监听器未附加，跳过');
+    return;
+  }
+  
+  document.removeEventListener('selectionchange', debouncedHandleSelectionChange);
+  document.removeEventListener('click', handleClick, true);
+  isListenersAttached = false;
+  console.log('AI翻译事件监听器已移除');
+  
+  // 清理页面上所有的翻译标签
+  const translations = document.querySelectorAll('.my-ai-translation');
+  translations.forEach(element => element.remove());
+  console.log('已清理所有翻译标签');
+}
+
 // 监听来自后台脚本的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'configUpdated') {
     // 更新配置
-    if (request.changes.isEnabled) {
-      config.isEnabled = request.changes.isEnabled.newValue;
-    }
     if (request.changes.aiBaseUrl) {
       config.aiBaseUrl = request.changes.aiBaseUrl.newValue;
     }
@@ -385,19 +447,39 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     
     console.log('配置已更新:', config);
     sendResponse({ success: true });
+  } else if (request.action === 'whitelistUpdated') {
+    // 白名单更新
+    const isEnabled = request.isEnabled;
+    const domain = request.domain;
+    
+    console.log(`白名单更新: ${domain} - ${isEnabled ? '已启用' : '已禁用'}`);
+    
+    if (domain === currentDomain) {
+      // 重新加载配置并初始化
+      initConfig().then(shouldEnable => {
+        if (shouldEnable) {
+          attachEventListeners();
+        } else {
+          removeEventListeners();
+        }
+      });
+    }
+    
+    sendResponse({ success: true });
   }
 });
 
 // 初始化
-function init() {
-  // 加载配置
-  initConfig();
+async function init() {
+  // 加载配置并检查是否启用
+  const isEnabled = await initConfig();
   
-  // 绑定事件监听器（使用防抖版本）
-  document.addEventListener('selectionchange', debouncedHandleSelectionChange);
-  document.addEventListener('click', handleClick, true); // 使用捕获阶段
-  
-  console.log('AI翻译内容脚本已加载');
+  if (isEnabled) {
+    // 如果当前域名在白名单中，绑定事件监听器
+    attachEventListeners();
+  } else {
+    console.log(`当前域名 ${currentDomain} 不在白名单中，不启用AI翻译功能`);
+  }
 }
 
 // 页面加载完成后初始化

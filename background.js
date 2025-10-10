@@ -1,5 +1,8 @@
 // 后台服务工作者 - 处理AI API调用和配置管理
 
+// 导入日志工具
+importScripts('logger.js');
+
 // 监听来自内容脚本的消息
 // 新功能：现在消息监听器可以处理包含上下文信息的翻译请求
 // 当用户选择文本时，content.js会发送包含text和context的消息
@@ -25,12 +28,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 async function handleTranslation(text, context = '') {
   try {
     // 获取用户配置
-    const config = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel']);
-    
-    // 检查功能是否启用
-    if (!config.isEnabled) {
-      throw new Error('翻译功能已禁用');
-    }
+    const config = await chrome.storage.sync.get(['aiBaseUrl', 'apiKey', 'aiModel']);
     
     // 验证配置
     if (!config.aiBaseUrl || !config.apiKey) {
@@ -60,7 +58,7 @@ async function handleTranslation(text, context = '') {
       // 如果没有上下文，使用原来的提示词格式
       prompt = `请将以下英文单词或短语翻译成中文，仅返回翻译结果，不要有任何其他内容：${text}`;
     }
-    console.log(prompt);
+    Logger.log(prompt);
     
     // 构建API请求
     const requestBody = {
@@ -75,7 +73,7 @@ async function handleTranslation(text, context = '') {
       temperature: 0.3
     };
     
-    console.log('发送翻译请求:', { url: config.aiBaseUrl, model, text });
+    Logger.log('发送翻译请求:', { url: config.aiBaseUrl, model, text });
     
     const response = await fetch(`${config.aiBaseUrl}/chat/completions`, {
       method: 'POST',
@@ -88,12 +86,12 @@ async function handleTranslation(text, context = '') {
     
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('API响应错误:', response.status, errorText);
+      Logger.error('API响应错误:', response.status, errorText);
       throw new Error(`API请求失败: ${response.status} - ${response.statusText}`);
     }
     
     const data = await response.json();
-    console.log('API响应数据:', data);
+    Logger.log('API响应数据:', data);
     
     // 提取翻译结果
     if (data.choices && data.choices[0] && data.choices[0].message) {
@@ -103,19 +101,19 @@ async function handleTranslation(text, context = '') {
       }
       return translation;
     } else {
-      console.error('无法解析的API响应结构:', data);
+      Logger.error('无法解析的API响应结构:', data);
       throw new Error('无法解析API响应：响应格式不正确');
     }
     
   } catch (error) {
-    console.error('翻译处理错误:', error);
+    Logger.error('翻译处理错误:', error);
     throw error;
   }
 }
 
 // 监听配置变化，通知所有标签页
 chrome.storage.onChanged.addListener((changes, namespace) => {
-  if (namespace === 'sync' && (changes.isEnabled || changes.aiBaseUrl || changes.apiKey)) {
+  if (namespace === 'sync' && (changes.whitelist || changes.aiBaseUrl || changes.apiKey)) {
     // 通知所有内容脚本配置已更新
     chrome.tabs.query({}, (tabs) => {
       tabs.forEach(tab => {
@@ -134,20 +132,20 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
 
 // 服务工作者启动时的初始化
 chrome.runtime.onStartup.addListener(() => {
-  console.log('AI翻译插件服务工作者已启动');
+  Logger.log('AI翻译插件服务工作者已启动');
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('AI翻译插件已安装');
+  Logger.log('AI翻译插件已安装');
   
   // 设置默认配置
-  chrome.storage.sync.get(['isEnabled'], (result) => {
-    if (result.isEnabled === undefined) {
+  chrome.storage.sync.get(['whitelist'], (result) => {
+    if (result.whitelist === undefined) {
       chrome.storage.sync.set({
-        isEnabled: true,
+        whitelist: [],
         aiBaseUrl: '',
         apiKey: '',
-        aiModel: 'glm-4.5-air'
+        aiModel: 'qwen-turbo'
       });
     }
   });

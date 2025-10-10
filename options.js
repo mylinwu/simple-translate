@@ -3,9 +3,12 @@
 // DOM元素引用（将在DOM加载完成后初始化）
 let elements = null;
 
+// 当前活动标签页的域名
+let currentDomain = '';
+
 // 默认配置
 const defaultConfig = {
-  isEnabled: true,
+  whitelist: [], // 白名单域名列表
   aiBaseUrl: '',
   apiKey: '',
   aiModel: 'qwen-turbo',
@@ -14,6 +17,37 @@ const defaultConfig = {
   maxVocabularySize: 100,
   vocabularySortOrder: 'recent' // recent, alphabetical, frequency
 };
+
+// 提取一级域名的工具函数
+function extractDomain(url) {
+  try {
+    const urlObj = new URL(url);
+    const hostname = urlObj.hostname;
+    // 提取一级域名（例如：www.example.com -> example.com）
+    const parts = hostname.split('.');
+    if (parts.length >= 2) {
+      return parts.slice(-2).join('.');
+    }
+    return hostname;
+  } catch (error) {
+    console.error('提取域名失败:', error);
+    return '';
+  }
+}
+
+// 获取当前活动标签页的域名
+async function getCurrentTabDomain() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.url) {
+      return extractDomain(tab.url);
+    }
+    return '';
+  } catch (error) {
+    console.error('获取当前标签页域名失败:', error);
+    return '';
+  }
+}
 
 // 生词本数据管理
 const vocabularyManager = {
@@ -183,21 +217,44 @@ const vocabularyManager = {
 };
 
 // 处理功能开关按钮点击
-function handleToggleButton() {
-  if (!elements || !elements.isEnabled || !elements.toggleButton) {
+async function handleToggleButton() {
+  if (!elements || !elements.toggleButton) {
     console.error('按钮元素未初始化');
     return;
   }
   
+  if (!currentDomain) {
+    showStatusMessage('无法获取当前域名', 'error');
+    return;
+  }
+  
+  // 获取当前白名单
+  const config = await chrome.storage.sync.get(['whitelist']);
+  const whitelist = config.whitelist || [];
+  
+  // 检查当前域名是否在白名单中
+  const index = whitelist.indexOf(currentDomain);
+  const isEnabled = index !== -1;
+  
   // 切换状态
-  const newState = !elements.isEnabled.checked;
-  elements.isEnabled.checked = newState;
+  if (isEnabled) {
+    // 从白名单移除
+    whitelist.splice(index, 1);
+    showStatusMessage(`已禁用 ${currentDomain}`, 'success');
+  } else {
+    // 添加到白名单
+    whitelist.push(currentDomain);
+    showStatusMessage(`已启用 ${currentDomain}`, 'success');
+  }
   
-  // 更新按钮样式和文字
-  updateToggleButton(newState);
+  // 保存白名单
+  await chrome.storage.sync.set({ whitelist });
   
-  // 保存配置
-  handleConfigChange();
+  // 更新按钮显示
+  updateToggleButton(!isEnabled);
+  
+  // 通知当前标签页配置已更新
+  await notifyCurrentTabConfigUpdate(!isEnabled);
 }
 
 // 更新功能开关按钮的显示
@@ -213,11 +270,11 @@ function updateToggleButton(isEnabled) {
   if (isEnabled) {
     button.className = 'toggle-button enabled';
     icon.textContent = '✓';
-    text.textContent = 'AI翻译已启用';
+    text.textContent = `${currentDomain} 已启用`;
   } else {
     button.className = 'toggle-button disabled';
     icon.textContent = '✕';
-    text.textContent = 'AI翻译已关闭';
+    text.textContent = `${currentDomain} 未启用`;
   }
 }
 
@@ -284,7 +341,7 @@ function showStatusMessage(message, type = 'success') {
 // 加载配置
 async function loadConfig() {
   try {
-    const config = await chrome.storage.sync.get(['isEnabled', 'aiBaseUrl', 'apiKey', 'aiModel', 'autoAddToVocabulary', 'maxVocabularySize', 'vocabularySortOrder']);
+    const config = await chrome.storage.sync.get(['whitelist', 'aiBaseUrl', 'apiKey', 'aiModel', 'autoAddToVocabulary', 'maxVocabularySize', 'vocabularySortOrder']);
     
     // 检查元素是否已初始化
     if (!elements) {
@@ -292,11 +349,16 @@ async function loadConfig() {
       return;
     }
     
-    // 设置表单值
-    elements.isEnabled.checked = config.isEnabled !== undefined ? config.isEnabled : defaultConfig.isEnabled;
+    // 获取当前域名
+    currentDomain = await getCurrentTabDomain();
+    console.log('当前域名:', currentDomain);
+    
+    // 检查当前域名是否在白名单中
+    const whitelist = config.whitelist || [];
+    const isEnabled = whitelist.includes(currentDomain);
     
     // 更新功能开关按钮显示
-    updateToggleButton(elements.isEnabled.checked);
+    updateToggleButton(isEnabled);
     
     elements.aiBaseUrl.value = config.aiBaseUrl || defaultConfig.aiBaseUrl;
     elements.apiKey.value = config.apiKey || defaultConfig.apiKey;
@@ -333,7 +395,6 @@ async function saveConfig() {
     
     // 获取表单数据
     const newConfig = {
-      isEnabled: elements.isEnabled.checked,
       aiBaseUrl: elements.aiBaseUrl.value.trim(),
       apiKey: elements.apiKey.value.trim(),
       aiModel: elements.aiModel.value.trim() || defaultConfig.aiModel
@@ -357,14 +418,18 @@ async function saveConfig() {
       newConfig.vocabularySortOrder = elements.vocabularySortOrder.value;
     }
     
-    // 验证配置
-    if (newConfig.isEnabled && !newConfig.aiBaseUrl) {
+    // 验证配置（如果当前域名已启用，则需要验证API配置）
+    const config = await chrome.storage.sync.get(['whitelist']);
+    const whitelist = config.whitelist || [];
+    const isCurrentDomainEnabled = whitelist.includes(currentDomain);
+    
+    if (isCurrentDomainEnabled && !newConfig.aiBaseUrl) {
       showStatusMessage('请填写AI Base URL', 'error');
       elements.aiBaseUrl.focus();
       return false;
     }
     
-    if (newConfig.isEnabled && !newConfig.apiKey) {
+    if (isCurrentDomainEnabled && !newConfig.apiKey) {
       showStatusMessage('请填写API Key', 'error');
       elements.apiKey.focus();
       return false;
@@ -404,11 +469,7 @@ async function saveConfig() {
 
 // 测试API连接
 async function testApiConnection(config) {
-  // 检查基本配置
-  if (!config.isEnabled) {
-    showStatusMessage('请先启用AI翻译功能', 'error');
-    return false;
-  }
+  // 检查基本配置（不再需要检查 isEnabled）
   
   if (!config.aiBaseUrl) {
     showStatusMessage('请填写AI Base URL', 'error');
@@ -542,7 +603,6 @@ async function handleTestConnection() {
   try {
     // 获取当前表单配置
     const config = {
-      isEnabled: elements.isEnabled.checked,
       aiBaseUrl: elements.aiBaseUrl.value.trim(),
       apiKey: elements.apiKey.value.trim(),
       aiModel: elements.aiModel.value.trim() || defaultConfig.aiModel
@@ -568,7 +628,6 @@ async function notifyConfigUpdate(config) {
         return chrome.tabs.sendMessage(tab.id, {
           action: 'configUpdated',
           changes: {
-            isEnabled: { newValue: config.isEnabled },
             aiBaseUrl: { newValue: config.aiBaseUrl },
             apiKey: { newValue: config.apiKey },
             aiModel: { newValue: config.aiModel }
@@ -586,6 +645,24 @@ async function notifyConfigUpdate(config) {
   } catch (error) {
     console.error('发送配置更新通知失败:', error);
     // 不显示错误，因为某些页面可能无法接收消息
+  }
+}
+
+// 通知当前标签页配置更新
+async function notifyCurrentTabConfigUpdate(isEnabled) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.id) {
+      await chrome.tabs.sendMessage(tab.id, {
+        action: 'whitelistUpdated',
+        isEnabled: isEnabled,
+        domain: currentDomain
+      }).catch(() => {
+        console.log('无法通知当前标签页');
+      });
+    }
+  } catch (error) {
+    console.error('通知当前标签页失败:', error);
   }
 }
 
@@ -822,7 +899,7 @@ async function handleClearVocabulary() {
 chrome.storage.onChanged.addListener((changes, namespace) => {
   if (namespace === 'sync') {
     // 如果有变化，重新加载配置
-    if (changes.isEnabled || changes.aiBaseUrl || changes.apiKey || changes.aiModel) {
+    if (changes.whitelist || changes.aiBaseUrl || changes.apiKey || changes.aiModel) {
       loadConfig();
       console.log('检测到配置变化，已同步更新');
     }
@@ -833,7 +910,6 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
 document.addEventListener('DOMContentLoaded', () => {
   // 初始化DOM元素引用
   elements = {
-    isEnabled: document.getElementById('isEnabled'),
     toggleButton: document.getElementById('toggleButton'),
     aiBaseUrl: document.getElementById('aiBaseUrl'),
     apiKey: document.getElementById('apiKey'),
@@ -870,7 +946,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initAccordions();
   
   // 为所有配置项添加即时保存监听器
-  elements.isEnabled.addEventListener('change', handleConfigChange);
   elements.aiBaseUrl.addEventListener('input', handleConfigChange);
   elements.apiKey.addEventListener('input', handleConfigChange);
   elements.aiModel.addEventListener('input', handleConfigChange);
